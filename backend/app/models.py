@@ -1,7 +1,7 @@
-from sqlalchemy import Column, Integer, String, DateTime
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text
+from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from .database import Base
-
 
 class User(Base):
     __tablename__ = "users"
@@ -12,3 +12,18 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     major = Column(String(100), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
+
+    resumes = relationship("Resume", back_populates="owner")
+
+
+class Resume(Base):
+    __tablename__ = "resumes"
+
+    resume_id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
+    filename = Column(String(255), nullable=False)
+    file_path = Column(String(500), nullable=False)
+    extracted_text = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+    owner = relationship("User", back_populates="resumes")

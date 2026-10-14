@@ -13,6 +13,7 @@ UPLOAD_DIR = "uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
+
 @router.post("/upload")
 def upload_cv(
     file: UploadFile = File(...),
