@@ -86,7 +86,6 @@ function getInitials(name) {
 
 function Navbar() {
   const navigate = useNavigate();
-
   const userName = localStorage.getItem('userName') || 'Guest';
 
   const handleLogout = () => {
