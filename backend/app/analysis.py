@@ -6,7 +6,7 @@ from .database import get_db
 
 router = APIRouter(prefix="/analysis", tags=["Analysis & Recommendations"])
 
-# مصادر تعلم جاهزة لبعض المهارات، والباقي يروح لبحث Coursera
+
 LEARNING_RESOURCES = {
     "python": ("Python Tutorial", "W3Schools", "https://www.w3schools.com/python/"),
     "sql": ("SQL Tutorial", "W3Schools", "https://www.w3schools.com/sql/"),
@@ -16,7 +16,7 @@ LEARNING_RESOURCES = {
 }
 
 
-# ---------- 1) Matching: نسبة التوافق مع كل وظيفة ----------
+
 def calculate_matches(user_skill_ids, profiles):
     results = []
     for profile_id, profile in profiles.items():
@@ -34,7 +34,7 @@ def calculate_matches(user_skill_ids, profiles):
     return results
 
 
-# ---------- 2) Skill Gap: المهارات الناقصة مرتبة حسب الأهمية ----------
+
 def find_skill_gap(user_skill_ids, profile):
     missing = [
         {"skill_id": sid, "skill_name": name, "importance_weight": w}
@@ -45,7 +45,7 @@ def find_skill_gap(user_skill_ids, profile):
     return missing
 
 
-# ---------- 3) Recommendations: كورس لكل مهارة ناقصة + مشروع ----------
+
 def build_recommendations(missing, career):
     recs = []
     for s in missing[:5]:
@@ -77,7 +77,7 @@ def build_recommendations(missing, career):
     return recs
 
 
-# ---------- Endpoint: تشغيل التحليل الكامل لسيرة ذاتية ----------
+
 @router.post("/resume/{resume_id}")
 def run_analysis(resume_id: int, db: Session = Depends(get_db)):
     resume = db.execute(
@@ -114,7 +114,7 @@ def run_analysis(resume_id: int, db: Session = Depends(get_db)):
     missing = find_skill_gap(user_skill_ids, profiles[best["profile_id"]])
     recs = build_recommendations(missing, best["target_career"])
 
-    # حفظ النتائج في قاعدة البيانات
+
     analysis_id = db.execute(
         text("INSERT INTO analysis_results (resume_id) VALUES (:rid) RETURNING analysis_id"),
         {"rid": resume_id},
@@ -144,7 +144,7 @@ def run_analysis(resume_id: int, db: Session = Depends(get_db)):
     return get_analysis(analysis_id, db)
 
 
-# ---------- Endpoint: عرض نتيجة تحليل محفوظ ----------
+
 @router.get("/{analysis_id}")
 def get_analysis(analysis_id: int, db: Session = Depends(get_db)):
     a = db.execute(
