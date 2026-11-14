@@ -1,6 +1,4 @@
-
-
-const USERS_KEY = 'gg_users';
+﻿const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 export class AuthError extends Error {
   constructor(code, message) {
@@ -9,59 +7,105 @@ export class AuthError extends Error {
   }
 }
 
-async function hashPassword(password) {
-  const bytes = new TextEncoder().encode(password);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
+async function apiRequest(endpoint, options = {}) {
+  let response;
 
-function readUsers() {
   try {
-    return JSON.parse(localStorage.getItem(USERS_KEY)) || [];
+    response = await fetch(`${API_URL}${endpoint}`, options);
   } catch {
-    return [];
+    throw new AuthError(
+      'SERVER_ERROR',
+      'Cannot reach the server. Please try again.'
+    );
   }
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const detail = data.detail;
+    const message = typeof detail === 'string'
+      ? detail
+      : 'Something went wrong. Please try again.';
+
+    let code = 'API_ERROR';
+
+    if (response.status === 400 && message.toLowerCase().includes('email')) {
+      code = 'ACCOUNT_EXISTS';
+    }
+
+    if (response.status === 401) {
+      code = 'INVALID_CREDENTIALS';
+    }
+
+    throw new AuthError(code, message);
+  }
+
+  return data;
 }
 
-const normalizeEmail = (email) => email.trim().toLowerCase();
-
-function startSession(user) {
-  localStorage.setItem('userName', user.fullName);
+function startSession(user, token) {
+  localStorage.setItem('accessToken', token);
+  localStorage.setItem('userId', String(user.user_id));
+  localStorage.setItem('userName', user.full_name);
   localStorage.setItem('userEmail', user.email);
+  localStorage.setItem('isLoggedIn', 'true');
 }
 
-export async function signUp({ fullName, email, major, graduationYear, password }) {
-  const users = readUsers();
-  const key = normalizeEmail(email);
+async function getUserProfile(token) {
+  return apiRequest('/auth/profile', {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+}
 
-  if (users.some((u) => u.email === key)) {
-    throw new AuthError('ACCOUNT_EXISTS', 'An account with this email already exists.');
-  }
+export async function signUp({
+  fullName,
+  email,
+  major,
+  graduationYear,
+  password,
+}) {
+  const normalizedEmail = email.trim().toLowerCase();
 
-  const user = {
-    fullName: fullName.trim(),
-    email: key,
-    major,
-    graduationYear,
-    passwordHash: await hashPassword(password),
-  };
-  localStorage.setItem(USERS_KEY, JSON.stringify([...users, user]));
-  startSession(user);
-  return user;
+  await apiRequest('/auth/register', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      full_name: fullName.trim(),
+      email: normalizedEmail,
+      password,
+      major: major?.trim() || null,
+    }),
+  });
+
+  // Registration does not return a token, so log in after registering.
+  return logIn({
+    email: normalizedEmail,
+    password,
+  });
 }
 
 export async function logIn({ email, password }) {
-  const user = readUsers().find((u) => u.email === normalizeEmail(email));
+  const normalizedEmail = email.trim().toLowerCase();
 
-  if (!user) {
-    throw new AuthError('NO_ACCOUNT', 'No account found with this email.');
-  }
-  if (user.passwordHash !== (await hashPassword(password))) {
-    throw new AuthError('WRONG_PASSWORD', 'Incorrect password. Please try again.');
-  }
+  const tokenData = await apiRequest('/auth/login', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      email: normalizedEmail,
+      password,
+    }),
+  });
 
-  startSession(user);
+  const user = await getUserProfile(tokenData.access_token);
+
+  startSession(user, tokenData.access_token);
+
   return user;
 }

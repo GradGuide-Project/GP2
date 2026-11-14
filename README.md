@@ -1,21 +1,60 @@
-<<<<<<< HEAD
-# React + Vite
+﻿# GradGuide – ML Handover
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## 1. What is this project?
+GradGuide analyzes uploaded CVs using our actual Weighted Weak Supervision model and returns:
+- Suitable Job
+- Skills to Develop
+- Certifications to Earn
 
-Currently, two official plugins are available:
+The model uses Sentence-BERT (`all-mpnet-base-v2`), cosine similarity, six career labeling functions, and weighted evidence.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## 2. Important Files
 
-## React Compiler
+Location: `backend/app/ml_model/`
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| File | Purpose |
+|---|---|
+| `engine.py` | Runs the actual ML inference and generates recommendations. |
+| `config.py` | Contains career categories, skill/certification references, and weights. |
+| `cv_parser.py` | Extracts structured CV information. |
+| `data_loader.py` | Loads and processes dataset information. |
+| `prepare_artifacts.py` | Generates reusable model artifacts. |
+| `public_artifacts.joblib` | Precomputed public data and embeddings required by the model. |
+| `ml_api.py` | Standalone API for PDF upload and ML analysis. |
 
-## Expanding the ESLint configuration
+Original model notebook: `Weak_Supervision_0.ipynb`
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
-=======
-# GradGuide
-An Intelligent Career Path and Skill Recommendation System for Graduates
->>>>>>> 8247749f38346f9bcc2f0818069f9c2d8871b129
+## 3. Model Workflow
+
+1. Upload a PDF CV.
+2. Extract its text using `pypdf`.
+3. Parse CV sections using `cv_parser.py`.
+4. Generate Sentence-BERT embeddings.
+5. Apply six labeling functions to predict the career.
+6. Retrieve the top 10 similar public profiles using cosine similarity.
+7. Generate skill and certification recommendations using weighted evidence.
+8. Return the three results as JSON.
+
+Career categories:
+- Software Development
+- Web Design & Development
+- Data Science & AI
+- Network & Cybersecurity
+
+The public dataset supports live inference. The private Saudi dataset is used for evaluation only.
+
+## 4. Environment Setup (Windows / PowerShell)
+
+Run commands from the project root.
+
+Create the environment:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+Install dependencies:
+
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+pip install sentence-transformers joblib numpy pandas scikit-learn openpyxl pypdf
