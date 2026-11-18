@@ -2,7 +2,7 @@
 # ============================================================
 # GRADGUIDE | FASTAPI MAIN APPLICATION
 # ============================================================
-
+from .hybrid_analysis import router as hybrid_analysis_router
 from fastapi import FastAPI
 
 from .auth import router as auth_router
@@ -29,6 +29,8 @@ app.include_router(auth_router)
 
 # Existing career analysis
 app.include_router(analysis_router)
+# Hybrid ML analysis
+app.include_router(hybrid_analysis_router)
 
 # CV upload and PDF extraction
 app.include_router(cv_router)
