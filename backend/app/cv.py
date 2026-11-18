@@ -1,32 +1,143 @@
-﻿import os
-import shutil
-from uuid import uuid4
+﻿
+# GRADGUIDE | CV UPLOAD SERVICE
+# - Authenticated PDF upload
+# - File size and page validation
+# - Secure unique filenames
+# - Text extraction using pypdf
+# - Database storage
+# - Ready for Hybrid Model integration
+# ============================================================
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from sqlalchemy.orm import Session
+import os
+import uuid
+from io import BytesIO
+from pathlib import Path
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    UploadFile,
+    status,
+)
 from pypdf import PdfReader
+from sqlalchemy.orm import Session
 
-from app.database import get_db
-from app.models import Resume, User
-from app.auth import get_current_user
-from app.ml_model.engine import get_engine
-from app.ml_model.cv_parser import extract_cv_fields
-
-
-router = APIRouter(prefix="/cv", tags=["CV Management"])
-
-UPLOAD_DIR = "uploads"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+from .auth import get_current_user
+from .database import get_db
+from .models import Resume, User
 
 
-@router.post("/upload")
+router = APIRouter(
+    prefix="/cv",
+    tags=["CV Management"]
+)
+
+UPLOAD_DIR = Path(
+    os.getenv("CV_UPLOAD_DIR", "uploads")
+)
+
+MAX_FILE_SIZE = 10 * 1024 * 1024
+MAX_PAGES = 20
+
+UPLOAD_DIR.mkdir(
+    parents=True,
+    exist_ok=True
+)
+
+
+# ============================================================
+# 1. PDF VALIDATION AND TEXT EXTRACTION
+# ============================================================
+
+def validate_and_extract_pdf(pdf_bytes: bytes) -> str:
+
+    if not pdf_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded PDF is empty."
+        )
+
+    if len(pdf_bytes) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="PDF must not exceed 10 MB."
+        )
+
+    if not pdf_bytes.startswith(b"%PDF-"):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid PDF file."
+        )
+
+    try:
+        reader = PdfReader(
+            BytesIO(pdf_bytes),
+            strict=False
+        )
+
+        if reader.is_encrypted:
+            raise HTTPException(
+                status_code=400,
+                detail="Encrypted PDFs are not supported."
+            )
+
+        if len(reader.pages) == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="PDF contains no pages."
+            )
+
+        if len(reader.pages) > MAX_PAGES:
+            raise HTTPException(
+                status_code=400,
+                detail="PDF must not exceed 20 pages."
+            )
+
+        extracted_text = "\n".join(
+            page.extract_text() or ""
+            for page in reader.pages
+        ).strip()
+
+        if not extracted_text:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "No readable text found. "
+                    "Scanned PDFs may require OCR."
+                )
+            )
+
+        return extracted_text
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=400,
+            detail="Unable to read the PDF file."
+        )
+
+
+# ============================================================
+# 2. CV UPLOAD ENDPOINT
+# ============================================================
+
+@router.post(
+    "/upload",
+    status_code=status.HTTP_201_CREATED
+)
 def upload_cv(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    # Validate the uploaded file.
-    original_filename = os.path.basename(file.filename or "resume.pdf")
+
+    original_filename = (
+        file.filename or ""
+    ).strip()
 
     if not original_filename.lower().endswith(".pdf"):
         raise HTTPException(
@@ -34,49 +145,63 @@ def upload_cv(
             detail="Only PDF files are allowed."
         )
 
-    # Generate a unique file path to avoid overwriting previous uploads.
-    stored_filename = (
-        f"{current_user.user_id}_{uuid4().hex}_{original_filename}"
-    )
-    file_path = os.path.join(UPLOAD_DIR, stored_filename)
-
-    try:
-        # Save the uploaded PDF.
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-
-        # Extract text from all PDF pages.
-        reader = PdfReader(file_path)
-        extracted_pages = []
-
-        for page in reader.pages:
-            page_text = page.extract_text()
-            if page_text:
-                extracted_pages.append(page_text)
-
-        extracted_text = "\n".join(extracted_pages).strip()
-
-        if not extracted_text:
-            raise HTTPException(
-                status_code=400,
-                detail="No readable text was found in the PDF."
-            )
-
-        # Extract structured CV fields using the public dataset vocabulary.
-        engine = get_engine()
-        parsed_fields = extract_cv_fields(extracted_text, engine)
-
-        # Run the actual GradGuide ML model.
-        analysis_result = engine.analyze(
-            extracted_text,
-            parsed_fields
+    if (
+        file.content_type
+        and file.content_type
+        not in (
+            "application/pdf",
+            "application/octet-stream"
+        )
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file content type."
         )
 
-        # Save the uploaded resume in the database.
+    # Read at most 10 MB + 1 byte
+    try:
+        pdf_bytes = file.file.read(
+            MAX_FILE_SIZE + 1
+        )
+    finally:
+        file.file.close()
+
+    if len(pdf_bytes) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="PDF must not exceed 10 MB."
+        )
+
+    # Validate and extract before saving
+    extracted_text = validate_and_extract_pdf(
+        pdf_bytes
+    )
+
+    # Generate a unique server-side filename
+    stored_filename = (
+        f"{current_user.user_id}_"
+        f"{uuid.uuid4().hex}.pdf"
+    )
+
+    file_path = UPLOAD_DIR / stored_filename
+
+    # Store file privately on the server
+    try:
+        with open(file_path, "xb") as buffer:
+            buffer.write(pdf_bytes)
+
+    except OSError:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to store the uploaded CV."
+        )
+
+    # Save metadata in the database
+    try:
         db_resume = Resume(
             user_id=current_user.user_id,
-            file_name=original_filename,
-            cv_file_path=file_path,
+            file_name=original_filename[:255],
+            cv_file_path=str(file_path),
             raw_text=extracted_text,
         )
 
@@ -84,29 +209,24 @@ def upload_cv(
         db.commit()
         db.refresh(db_resume)
 
-        return {
-            "message": "CV uploaded and analyzed successfully",
-            "resume_id": db_resume.resume_id,
-            "file_name": db_resume.file_name,
-            "extracted_text_preview": extracted_text[:300],
-            "analysis": analysis_result,
-        }
-
-    except HTTPException:
-        if os.path.exists(file_path):
-            os.remove(file_path)
-        raise
-
-    except Exception as error:
+    except Exception:
         db.rollback()
 
-        if os.path.exists(file_path):
-            os.remove(file_path)
+        # Remove file if database transaction fails
+        try:
+            file_path.unlink(missing_ok=True)
+        except OSError:
+            pass
 
         raise HTTPException(
             status_code=500,
-            detail=f"CV processing failed: {str(error)}"
+            detail="Unable to save CV information."
         )
 
-    finally:
-        file.file.close()
+    return {
+        "message": "CV uploaded successfully.",
+        "resume_id": db_resume.resume_id,
+        "file_name": db_resume.file_name,
+        "status": "uploaded",
+        "ready_for_analysis": True
+    }
