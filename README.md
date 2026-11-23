@@ -1,21 +1,94 @@
-<<<<<<< HEAD
-# React + Vite
+﻿# GradGuide
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+An Intelligent Career Path and Skill Recommendation System for Graduates.
 
-Currently, two official plugins are available:
+GradGuide analyzes graduate CVs, identifies suitable career paths using Hybrid Machine Learning and SBERT, detects missing skills, and generates personalized recommendations using Google Gemini.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Technology Stack
 
-## React Compiler
+- Backend: Python, FastAPI, SQLAlchemy
+- Frontend: React, Vite
+- Database: PostgreSQL
+- Machine Learning: SBERT, scikit-learn
+- Generative AI: Google Gemini
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 1. Prerequisites
 
-## Expanding the ESLint configuration
+Install Python, Node.js, and PostgreSQL.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
-=======
-# GradGuide
-An Intelligent Career Path and Skill Recommendation System for Graduates
->>>>>>> 8247749f38346f9bcc2f0818069f9c2d8871b129
+## 2. Backend Setup
+
+From the project root, create and activate a virtual environment:
+
+    python -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+
+Install Python dependencies:
+
+    pip install -r requirements.txt
+
+## 3. Database Setup
+
+Create a PostgreSQL database for GradGuide.
+
+Execute the SQL files in this order:
+
+1. gradguide_schema.sql
+2. backend/migrations/20261123_create_hybrid_analysis_results.sql
+
+The migration creates the hybrid analysis results table and supports caching Gemini recommendations.
+
+## 4. Environment Configuration
+
+Copy the example configuration:
+
+    Copy-Item .env.example .env
+
+Update .env with your PostgreSQL connection details, Gemini API key, and authentication secret.
+
+Never commit your actual .env file or API keys.
+
+## 5. Run the Backend
+
+From the project root:
+
+    python -m uvicorn backend.app.main:app --reload --port 8000
+
+Backend URL:
+
+    http://127.0.0.1:8000
+
+API documentation:
+
+    http://127.0.0.1:8000/docs
+
+## 6. Run the Frontend
+
+Open another terminal:
+
+    cd Frontend
+    npm install
+    npm run dev
+
+Open:
+
+    http://localhost:5173
+
+The frontend connects to http://127.0.0.1:8000 by default.
+
+## 7. Main Features
+
+- User authentication
+- PDF CV upload and extraction
+- Hybrid ML career path analysis
+- SBERT-based professional profile matching
+- Skill gap analysis
+- Personalized Gemini recommendations
+- PostgreSQL storage of analysis results
+- Cached Gemini recommendations
+
+## Notes
+
+- Each developer must configure their own local PostgreSQL database and environment variables.
+- The first ML initialization may require downloading pretrained models.
+- Do not commit credentials, local uploads, or virtual environment files.
