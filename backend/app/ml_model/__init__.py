@@ -1,1 +1,0 @@
-﻿# GradGuide ML model package.
