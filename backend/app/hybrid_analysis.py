@@ -76,6 +76,7 @@ def analyze_resume_hybrid(
         "weighted_agreement": result["vote_agreement"],
         "similar_profiles": result["similar_profiles"],
         "existing_skills": result["existing_skills"],
+        "all_extracted_skills": result["all_extracted_skills"],
         "missing_skills": result["missing_skills"],
         "recommended_certifications": result["recommended_certifications"]
     }
@@ -148,4 +149,94 @@ def get_hybrid_analysis(
         "analysis_id": saved["id"],
         "created_at": saved["created_at"],
         **saved["result_data"]
+    }
+
+
+@router.post("/resume/{resume_id}/recommendations")
+def generate_hybrid_recommendations(
+    resume_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    # 1. Verify resume ownership
+    get_owned_resume(resume_id, current_user.user_id, db)
+
+    # 2. Retrieve the latest saved Hybrid ML analysis
+    saved = db.execute(
+        text("""
+            SELECT id, result_data, gemini_recommendations
+            FROM hybrid_analysis_results
+            WHERE resume_id = :resume_id
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+        """),
+        {"resume_id": resume_id}
+    ).mappings().first()
+
+    if not saved:
+        raise HTTPException(
+            status_code=404,
+            detail="No saved analysis found"
+        )
+
+    # 3. Reuse saved Gemini recommendations
+    if saved["gemini_recommendations"] is not None:
+        recommendations = saved["gemini_recommendations"]
+
+    else:
+        # 4. Generate Gemini recommendations once
+        from .gemini_recommendations import generate_recommendations
+
+        try:
+            recommendations = generate_recommendations(
+                saved["result_data"]
+            )
+        except Exception:
+            raise HTTPException(
+                status_code=503,
+                detail="AI recommendations are temporarily unavailable"
+            )
+
+        # 5. Save recommendations for this analysis
+        try:
+            import json
+
+            db.execute(
+                text("""
+                    UPDATE hybrid_analysis_results
+                    SET gemini_recommendations =
+                        CAST(:recommendations AS JSONB)
+                    WHERE id = :analysis_id
+                      AND gemini_recommendations IS NULL
+                """),
+                {
+                    "analysis_id": saved["id"],
+                    "recommendations": json.dumps(recommendations)
+                }
+            )
+
+            db.commit()
+
+            # Read the persisted result
+            recommendations = db.execute(
+                text("""
+                    SELECT gemini_recommendations
+                    FROM hybrid_analysis_results
+                    WHERE id = :analysis_id
+                """),
+                {"analysis_id": saved["id"]}
+            ).scalar_one()
+
+        except Exception:
+            db.rollback()
+            raise HTTPException(
+                status_code=500,
+                detail="Failed to save AI recommendations"
+            )
+
+    return {
+        "analysis_id": saved["id"],
+        "resume_id": resume_id,
+        "career": saved["result_data"]["career"],
+        "recommendations": recommendations
     }

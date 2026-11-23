@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { signUp, logIn } from '../services/auth';
-
+import { signUp, logIn, isAuthenticated } from '../services/auth';
 
 const HEADING = "font-['Space_Grotesk',sans-serif]";
 const BODY = "font-['Manrope',sans-serif]";
@@ -53,12 +52,11 @@ function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   // التحقق مما إذا كان المستخدم مسجل الدخول مسبقاً للانتقال المباشر
-  useEffect(() => {
-    const isLoggedIn = localStorage.getItem('isLoggedIn');
-    if (isLoggedIn === 'true') {
-      navigate('/upload-cv');
-    }
-  }, [navigate]);
+ useEffect(() => {
+  if (isAuthenticated()) {
+    navigate('/upload-cv');
+  }
+}, [navigate]);
 
   const switchMode = (loginMode) => {
     setIsLoginMode(loginMode);

@@ -1,41 +1,107 @@
 
+import API from './api';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const RESULT_KEY = 'analysisResult';
 
-export async function analyzeCV(file) {
-  const body = new FormData();
-  body.append('file', file);
-
-  let res;
-  try {
-    res = await fetch(`${API_URL}/analyze-cv`, { method: 'POST', body });
-  } catch {
-    throw new Error('Cannot reach the server. Please try again.');
+function getErrorMessage(error) {
+  if (!error.response) {
+    return 'Cannot connect to the server. Please try again.';
   }
 
-  if (!res.ok) {
-    let message = 'Something went wrong while analyzing your CV.';
-    try {
-      const data = await res.json();
-      // FastAPI يرجّع رسالة الخطأ في الحقل detail
-      if (typeof data.detail === 'string') message = data.detail;
-    } catch {
-      /* نترك الرسالة الافتراضية */
-    }
-    throw new Error(message);
+  const detail = error.response.data?.detail;
+
+  if (typeof detail === 'string') {
+    return detail;
   }
 
-  return res.json();
+  if (error.response.status === 401) {
+    return 'Your session has expired. Please log in again.';
+  }
+
+  return 'Something went wrong. Please try again.';
 }
 
+// 1. Upload the CV and extract its text.
+export async function uploadCV(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const response = await API.post('/cv/upload', formData);
+    return response.data;
+  } catch (error) {
+    throw new Error(getErrorMessage(error));
+  }
+}
+
+// 2. Run Hybrid ML analysis.
+export async function runHybridAnalysis(resumeId) {
+  try {
+    const response = await API.post(
+      `/analysis/hybrid/resume/${resumeId}`
+    );
+
+    return response.data;
+  } catch (error) {
+    throw new Error(getErrorMessage(error));
+  }
+}
+
+// 3. Generate personalized Gemini AI recommendations.
+export async function generateRecommendations(resumeId) {
+  try {
+    const response = await API.post(
+      `/analysis/hybrid/resume/${resumeId}/recommendations`
+    );
+
+    return response.data;
+  } catch (error) {
+    throw new Error(getErrorMessage(error));
+  }
+}
+
+// 4. Execute the complete analysis pipeline.
+export async function analyzeCV(file, onProgress) {
+  onProgress?.(1);
+
+  const upload = await uploadCV(file);
+  const resumeId = upload.resume_id;
+
+  if (!resumeId) {
+    throw new Error('The server did not return a resume ID.');
+  }
+
+  onProgress?.(2);
+
+  const analysis = await runHybridAnalysis(resumeId);
+
+  onProgress?.(3);
+
+  const recommendationResponse =
+    await generateRecommendations(resumeId);
+
+  const result = {
+    resume_id: resumeId,
+    analysis,
+    recommendations: recommendationResponse.recommendations,
+  };
+
+  saveResult(result);
+
+  onProgress?.(4);
+
+  return result;
+}
+
+// 5. Save results for the dashboard pages.
 export function saveResult(data) {
-  localStorage.setItem(RESULT_KEY, JSON.stringify(data));
+  sessionStorage.setItem(RESULT_KEY, JSON.stringify(data));
 }
 
 export function getResult() {
   try {
-    return JSON.parse(localStorage.getItem(RESULT_KEY));
+    const data = sessionStorage.getItem(RESULT_KEY);
+    return data ? JSON.parse(data) : null;
   } catch {
     return null;
   }

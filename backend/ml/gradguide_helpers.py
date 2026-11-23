@@ -91,27 +91,40 @@ def detect_existing_skills(text, career):
 
 
 def skill_is_mentioned(skill, text):
+    name = normalize_item(skill)
+    text = str(text)
 
-    name = str(skill).lower().strip()
-    aliases = SKILL_ALIASES.get(name, [name])
+    additional_aliases = {
+        "scikit-learn": [
+            "scikit-learn",
+            "scikit learn",
+            "sklearn"
+        ],
+        "data visualization": [
+            "data visualization",
+            "data visualisation",
+            "power bi",
+            "powerbi",
+            "tableau"
+        ],
+        "machine learning": [
+            "machine learning"
+        ],
+        "deep learning": [
+            "deep learning"
+        ]
+    }
 
-    for alias in aliases:
+    aliases = list(SKILL_ALIASES.get(name, [name]))
+    aliases.extend(additional_aliases.get(name, []))
 
-        pattern = (
-            r"(?<!\w)"
-            + re.escape(alias)
-            + r"(?!\w)"
-        )
+    for alias in set(aliases):
+        pattern = r"(?<!\w)" + re.escape(alias) + r"(?!\w)"
 
-        if re.search(
-            pattern,
-            text,
-            flags=re.IGNORECASE
-        ):
+        if re.search(pattern, text, flags=re.IGNORECASE):
             return True
 
     return False
-
 
 def extract_cv_text(pdf_bytes):
 

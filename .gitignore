@@ -1,32 +1,43 @@
-﻿# Node
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Node.js / React
 node_modules/
 dist/
 dist-ssr/
 *.local
+
+# Uploaded CVs
+uploads/
+
+# Logs
+logs/
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+lerna-debug.log*
 
-# Python
-.venv/
-__pycache__/
-*.py[cod]
-
-# Secrets
-.env
-.env.*
-
-# Uploads
-uploads/
-gradguide_sample_cv.pdf
-
-# IDE
+# Editor files
 .vscode/
 .idea/
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+
+# Temporary files
+*.tmp
+# Backup files
+*.bak
+*.bak_*
+*_backup.py
+*.backup

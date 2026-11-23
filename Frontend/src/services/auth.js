@@ -1,63 +1,106 @@
-﻿const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
+
+import API from './api';
 
 export class AuthError extends Error {
   constructor(code, message) {
     super(message);
+    this.name = 'AuthError';
     this.code = code;
   }
 }
 
-async function apiRequest(endpoint, options = {}) {
-  let response;
+const normalizeEmail = (email) => email.trim().toLowerCase();
 
-  try {
-    response = await fetch(`${API_URL}${endpoint}`, options);
-  } catch {
+function handleAuthError(error, action) {
+  if (!error.response) {
     throw new AuthError(
-      'SERVER_ERROR',
-      'Cannot reach the server. Please try again.'
+      'NETWORK_ERROR',
+      'Cannot connect to the server. Please try again.'
     );
   }
 
-  const data = await response.json().catch(() => ({}));
+  const status = error.response.status;
+  const detail = error.response.data?.detail;
 
-  if (!response.ok) {
-    const detail = data.detail;
-    const message = typeof detail === 'string'
-      ? detail
-      : 'Something went wrong. Please try again.';
-
-    let code = 'API_ERROR';
-
-    if (response.status === 400 && message.toLowerCase().includes('email')) {
-      code = 'ACCOUNT_EXISTS';
-    }
-
-    if (response.status === 401) {
-      code = 'INVALID_CREDENTIALS';
-    }
-
-    throw new AuthError(code, message);
+  if (status === 400 && action === 'register') {
+    throw new AuthError(
+      'ACCOUNT_EXISTS',
+      typeof detail === 'string'
+        ? detail
+        : 'An account with this email already exists.'
+    );
   }
 
-  return data;
+  if (status === 401 && action === 'login') {
+    throw new AuthError(
+      'INVALID_CREDENTIALS',
+      'Invalid email or password.'
+    );
+  }
+
+  if (status === 422) {
+    throw new AuthError(
+      'VALIDATION_ERROR',
+      'Please check your information and try again.'
+    );
+  }
+
+  throw new AuthError(
+    'SERVER_ERROR',
+    typeof detail === 'string'
+      ? detail
+      : 'Something went wrong. Please try again.'
+  );
 }
 
 function startSession(user, token) {
-  localStorage.setItem('accessToken', token);
-  localStorage.setItem('userId', String(user.user_id));
+  sessionStorage.setItem('access_token', token);
+
   localStorage.setItem('userName', user.full_name);
   localStorage.setItem('userEmail', user.email);
+
+  // Compatibility with existing frontend pages.
   localStorage.setItem('isLoggedIn', 'true');
 }
 
-async function getUserProfile(token) {
-  return apiRequest('/auth/profile', {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
+export async function logIn({ email, password }) {
+  try {
+    // Authenticate using FastAPI.
+    const response = await API.post('/auth/login', {
+      email: normalizeEmail(email),
+      password,
+    });
+
+    const token = response.data.access_token;
+
+    if (!token) {
+      throw new AuthError(
+        'TOKEN_MISSING',
+        'The server did not return an access token.'
+      );
+    }
+
+    // Save the token before requesting the profile.
+    sessionStorage.setItem('access_token', token);
+
+    // Fetch the authenticated user's profile.
+    const profileResponse = await API.get('/auth/profile');
+    const user = profileResponse.data;
+
+    startSession(user, token);
+
+    return user;
+  } catch (error) {
+    sessionStorage.removeItem('access_token');
+    localStorage.removeItem('isLoggedIn');
+
+    if (error instanceof AuthError) {
+      throw error;
+    }
+
+    handleAuthError(error, 'login');
+  }
 }
 
 export async function signUp({
@@ -67,45 +110,43 @@ export async function signUp({
   graduationYear,
   password,
 }) {
-  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedEmail = normalizeEmail(email);
 
-  await apiRequest('/auth/register', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
+  try {
+    // Create the account in PostgreSQL via FastAPI.
+    await API.post('/auth/register', {
       full_name: fullName.trim(),
       email: normalizedEmail,
       password,
-      major: major?.trim() || null,
-    }),
-  });
+      major: major.trim() || null,
+    });
+  } catch (error) {
+    if (error instanceof AuthError) {
+      throw error;
+    }
 
-  // Registration does not return a token, so log in after registering.
+    handleAuthError(error, 'register');
+  }
+
+  // The current backend does not support graduationYear.
+  // Keep the field in the form, but do not save it locally
+  // or claim it was stored in the database.
+  void graduationYear;
+
+  // Automatically log in after successful registration.
   return logIn({
     email: normalizedEmail,
     password,
   });
 }
 
-export async function logIn({ email, password }) {
-  const normalizedEmail = email.trim().toLowerCase();
+export function logOut() {
+  sessionStorage.removeItem('access_token');
+  localStorage.removeItem('isLoggedIn');
+  localStorage.removeItem('userName');
+  localStorage.removeItem('userEmail');
+}
 
-  const tokenData = await apiRequest('/auth/login', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      email: normalizedEmail,
-      password,
-    }),
-  });
-
-  const user = await getUserProfile(tokenData.access_token);
-
-  startSession(user, tokenData.access_token);
-
-  return user;
+export function isAuthenticated() {
+  return Boolean(sessionStorage.getItem('access_token'));
 }
