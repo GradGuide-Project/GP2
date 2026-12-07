@@ -1,4 +1,3 @@
-
 """Additional skill vocabulary for GradGuide CV extraction.
 
 This module does not change career classification or skill-gap scoring.
@@ -28,6 +27,7 @@ TECHNICAL_SKILL_ALIASES = {
     "tailwind css": ["tailwind css", "tailwindcss"],
     "typescript": ["typescript"],
     "javascript": ["javascript", "java script"],
+    "node.js": ["node.js", "nodejs", "node js", "node"],
     "rest api": [
         "rest api",
         "restful api",
@@ -66,7 +66,6 @@ SOFT_SKILL_ALIASES = {
     "organizational skills": ["organizational skills"],
     "conflict resolution": ["conflict resolution"],
 }
-
 
 
 def is_skill_context_valid(text, match_start):
@@ -150,6 +149,30 @@ def extract_all_skills(cv_text, public_skill_sets=None):
                 )
 
                 for match in matches:
+
+                    # Avoid interpreting non-programming nodes as Node.js.
+                    if skill == "node.js" and alias == "node":
+                        before = text[
+                            max(0, match.start() - 40):match.start()
+                        ]
+                        after = text[
+                            match.end():match.end() + 40
+                        ]
+
+                        if re.search(
+                            r"\b(?:network|sensor|cluster|graph|tree|compute|worker|master)\s+$",
+                            before,
+                            flags=re.IGNORECASE,
+                        ):
+                            continue
+
+                        if re.match(
+                            r"\s+(?:in the network|in a network|in the graph)\b",
+                            after,
+                            flags=re.IGNORECASE,
+                        ):
+                            continue
+
                     if is_skill_context_valid(text, match.start()):
                         found.add(skill)
                         break
